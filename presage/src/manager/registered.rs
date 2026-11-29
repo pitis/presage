@@ -683,7 +683,10 @@ impl<S: Store> Manager<S, Registered> {
                             // Who sent an unsealed envelope, as the server authenticated it:
                             // names the sender of a message that fails to decrypt.
                             let source = envelope.parse_source_service_id();
+                            let source_device =
+                                DeviceId::try_from(envelope.source_device_id()).ok();
                             let story = envelope.is_story();
+                            let timestamp = envelope.client_timestamp();
                             let envelope = {
                                 // the permit is released at the end of the block (impl Drop)
                                 match envelope.parse_destination_service_id() {
@@ -1041,16 +1044,18 @@ impl<S: Store> Manager<S, Registered> {
                                                 inner,
                                             },
                                         ) => ServiceId::parse_from_service_id_string(sender.name())
-                                            .map(|sender| (sender, inner)),
-                                        ServiceError::SignalProtocolError(error) => {
-                                            source.map(|sender| (sender, error))
-                                        }
+                                            .map(|id| (id, sender.device_id(), inner)),
+                                        ServiceError::SignalProtocolError(error) => source
+                                            .zip(source_device)
+                                            .map(|(sender, device)| (sender, device, error)),
                                         _ => None,
                                     };
-                                    if let Some((sender, error)) = failed {
+                                    if let Some((sender, sender_device, error)) = failed {
                                         return Some((
                                             Received::DecryptionError {
                                                 sender,
+                                                sender_device,
+                                                timestamp,
                                                 error,
                                                 story,
                                             },

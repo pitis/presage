@@ -18,8 +18,12 @@ pub enum Received {
     /// A session reset with the contact may fix this, unless the error is
     /// [`SignalProtocolError::DuplicatedMessage`]: a message delivered again, already handled.
     /// `story`: the message was a story, which Signal's clients don't report as a failure.
+    /// `sender_device` and `timestamp` (the envelope's) name the message in a retry receipt
+    /// (a `DecryptionErrorMessage`) asking that device to resend it.
     DecryptionError {
         sender: ServiceId,
+        sender_device: DeviceId,
+        timestamp: u64,
         error: SignalProtocolError,
         story: bool,
     },
