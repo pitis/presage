@@ -1943,6 +1943,30 @@ impl<S: Store> Manager<S, Registered> {
         Ok(())
     }
 
+    /// Sends `message` to our own other devices as it is: a call message, say (RingRTC tells
+    /// them it answered a ring). [`Self::send_message`] to ourselves sends only a sent message's
+    /// transcript. Nothing is stored.
+    pub async fn send_to_own_devices(
+        &mut self,
+        message: impl Into<ContentBody>,
+        timestamp: u64,
+    ) -> Result<(), Error<S::Error>> {
+        let mut sender = self.new_message_sender().await?;
+        let own = self.state.data.service_ids.aci();
+        // a group send to us alone: each of our devices but this one, no transcript
+        let results = sender
+            .send_message_to_group([(own.into(), None, false)], message, timestamp, false)
+            .await;
+        for result in results {
+            match result {
+                // no other device of ours: nothing to tell
+                Ok(_) | Err(MessageSenderError::NoMessagesToSend) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
+    }
+
     /// Sends one message in a group (v2). The `master_key_bytes` is required to have 32 elements.
     ///
     /// This method will automatically update the [DataMessage::expire_timer] if it is set to
