@@ -1834,15 +1834,9 @@ impl<S: Store> Manager<S, Registered> {
         master_key: &[u8; 32],
     ) -> Result<String, Error<S::Error>> {
         use libsignal_service::configuration::Endpoint;
-        use libsignal_service::prelude::ServiceError;
+        use libsignal_service::prelude::{ProtobufMessage as _, ServiceError};
+        use libsignal_service::proto::ExternalGroupCredential;
         use libsignal_service::push_service::HttpAuthOverride;
-
-        /// The storage service's answer (`ExternalGroupCredential` in Signal's Groups.proto).
-        #[derive(Clone, PartialEq, prost::Message)]
-        struct ExternalGroupCredential {
-            #[prost(string, tag = "1")]
-            token: String,
-        }
 
         let mut groups_manager = Box::pin(self.groups_manager()).await?;
         let params = GroupSecretParams::derive_from_master_key(GroupMasterKey::new(*master_key));
@@ -1863,8 +1857,7 @@ impl<S: Store> Manager<S, Registered> {
             .bytes()
             .await
             .map_err(ServiceError::from)?;
-        let credential = <ExternalGroupCredential as prost::Message>::decode(answer)
-            .map_err(ServiceError::from)?;
+        let credential = ExternalGroupCredential::decode(answer).map_err(ServiceError::from)?;
         Ok(credential.token)
     }
 

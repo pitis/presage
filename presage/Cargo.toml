@@ -36,8 +36,7 @@ tracing = "0.1"
 url = "2.5"
 derive_more = { version = "2.1.0", features = ["debug"] }
 bytes = { version = "1.7.2", features = ["serde"] }
-# the group call token's request and answer (both already under libsignal-service)
-prost = "0.14"
+# the group call token's request method (libsignal-service has reqwest but doesn't re-export it)
 reqwest = { version = "0.13", default-features = false }
 
 [dev-dependencies]
