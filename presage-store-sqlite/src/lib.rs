@@ -74,6 +74,12 @@ impl SqliteStore {
             trust_new_identities,
         })
     }
+
+    /// Closes the pool and waits until all its connections have closed: dropping the store
+    /// leaves them closing on sqlx's workers, which a process exiting right after may cut short.
+    pub async fn close(&self) {
+        self.db.close().await;
+    }
 }
 
 impl Store for SqliteStore {
