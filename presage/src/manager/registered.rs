@@ -27,8 +27,8 @@ use libsignal_service::{
         sync_message::{
             self, sticker_pack_operation, Content as SyncContent, StickerPackOperation,
         },
-        AttachmentPointer, DataMessage, EditMessage, GroupContextV2, NullMessage, SyncMessage,
-        Verified,
+        AttachmentPointer, CallMessage, DataMessage, EditMessage, GroupContextV2, NullMessage,
+        SyncMessage, Verified,
     },
     protocol::{
         Aci, DeviceId, IdentityKeyStore, SenderCertificate, ServiceId, ServiceIdKind, Username,
@@ -1943,17 +1943,19 @@ impl<S: Store> Manager<S, Registered> {
         Ok(())
     }
 
-    /// Sends `message` to our own other devices as it is: a call message, say (RingRTC tells
-    /// them it answered a ring). [`Self::send_message`] to ourselves sends only a sent message's
-    /// transcript. Nothing is stored.
+    /// Sends a call message to our own other devices as it is (RingRTC tells them it answered a
+    /// ring). [`Self::send_message`] to ourselves sends only a sent message's transcript, which a
+    /// call message has none of. Nothing is stored.
     pub async fn send_to_own_devices(
         &mut self,
-        message: impl Into<ContentBody>,
+        message: CallMessage,
         timestamp: u64,
     ) -> Result<(), Error<S::Error>> {
         let mut sender = self.new_message_sender().await?;
         let own = self.state.data.service_ids.aci();
-        // a group send to us alone: each of our devices but this one, no transcript
+        // a group send to us alone: each of our devices but this one (a call message gets no
+        // transcript; libsignal-service logs that it couldn't make one)
+        let message = ContentBody::CallMessage(message);
         let results = sender
             .send_message_to_group([(own.into(), None, false)], message, timestamp, false)
             .await;
