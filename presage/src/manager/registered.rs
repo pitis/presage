@@ -1827,6 +1827,47 @@ impl<S: Store> Manager<S, Registered> {
             .ok_or(Error::UnknownGroup)
     }
 
+    /// The token that proves to Signal's call server (the SFU) that we're in the group, for a
+    /// group call: RingRTC takes its UTF-8 bytes as the membership proof, and asks again daily.
+    pub async fn group_call_token(
+        &mut self,
+        master_key: &[u8; 32],
+    ) -> Result<String, Error<S::Error>> {
+        use libsignal_service::configuration::Endpoint;
+        use libsignal_service::prelude::ServiceError;
+        use libsignal_service::push_service::HttpAuthOverride;
+
+        /// The storage service's answer (`ExternalGroupCredential` in Signal's Groups.proto).
+        #[derive(Clone, PartialEq, prost::Message)]
+        struct ExternalGroupCredential {
+            #[prost(string, tag = "1")]
+            token: String,
+        }
+
+        let mut groups_manager = Box::pin(self.groups_manager()).await?;
+        let params = GroupSecretParams::derive_from_master_key(GroupMasterKey::new(*master_key));
+        let auth = groups_manager
+            .get_authorization_for_today(&mut rng(), params)
+            .await?;
+        let answer = self
+            .identified_push_service()
+            .request(
+                reqwest::Method::GET,
+                Endpoint::storage("/v2/groups/token"),
+                HttpAuthOverride::Identified(auth),
+            )?
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(ServiceError::from)?
+            .bytes()
+            .await
+            .map_err(ServiceError::from)?;
+        let credential = <ExternalGroupCredential as prost::Message>::decode(answer)
+            .map_err(ServiceError::from)?;
+        Ok(credential.token)
+    }
+
     fn now() -> u64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
