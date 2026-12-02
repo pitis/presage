@@ -840,8 +840,11 @@ impl<S: Store> Manager<S, Registered> {
                                     {
                                         // shortcut: libsignal-service before
                                         // whisperfish/libsignal-service-rs#504 panics on a contacts
-                                        // blob it can't read, and the panic would stop receiving on
-                                        // every connect; drop the catch once the pin has #504
+                                        // blob it can't read, which stopped receiving. Caught, the
+                                        // contacts after the bad one aren't saved, as with #504; the
+                                        // iterator owns its buffer and a store write rolls back, so
+                                        // nothing is left half-done. Drop the catch once
+                                        // Cargo.toml's libsignal-service rev has #504.
                                         let read = futures::FutureExt::catch_unwind(
                                             std::panic::AssertUnwindSafe(async {
                                                 match state
@@ -872,7 +875,7 @@ impl<S: Store> Manager<S, Registered> {
                                         )
                                         .await;
                                         if read.is_err() {
-                                            warn!("failed to read contacts: libsignal-service panicked");
+                                            warn!("failed to read or save contacts: a panic");
                                         }
 
                                         return Some((Received::Contacts, state));
