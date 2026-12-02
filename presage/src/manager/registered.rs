@@ -838,27 +838,41 @@ impl<S: Store> Manager<S, Registered> {
                                         ..
                                     }) = &content.body
                                     {
-                                        match state
-                                            .message_receiver
-                                            .retrieve_contacts(contacts)
-                                            .await
-                                        {
-                                            Ok(contacts) => {
-                                                info!("saving contacts");
-                                                for contact in contacts.filter_map(Result::ok) {
-                                                    if let Err(error) = state
-                                                        .store
-                                                        .save_contact(&contact.into())
-                                                        .await
-                                                    {
-                                                        warn!(%error, "failed to save contacts");
-                                                        break;
+                                        // shortcut: libsignal-service before
+                                        // whisperfish/libsignal-service-rs#504 panics on a contacts
+                                        // blob it can't read, and the panic would stop receiving on
+                                        // every connect; drop the catch once the pin has #504
+                                        let read = futures::FutureExt::catch_unwind(
+                                            std::panic::AssertUnwindSafe(async {
+                                                match state
+                                                    .message_receiver
+                                                    .retrieve_contacts(contacts)
+                                                    .await
+                                                {
+                                                    Ok(contacts) => {
+                                                        info!("saving contacts");
+                                                        for contact in
+                                                            contacts.filter_map(Result::ok)
+                                                        {
+                                                            if let Err(error) = state
+                                                                .store
+                                                                .save_contact(&contact.into())
+                                                                .await
+                                                            {
+                                                                warn!(%error, "failed to save contacts");
+                                                                break;
+                                                            }
+                                                        }
+                                                    }
+                                                    Err(error) => {
+                                                        warn!(%error, "failed to retrieve contacts");
                                                     }
                                                 }
-                                            }
-                                            Err(error) => {
-                                                warn!(%error, "failed to retrieve contacts");
-                                            }
+                                            }),
+                                        )
+                                        .await;
+                                        if read.is_err() {
+                                            warn!("failed to read contacts: libsignal-service panicked");
                                         }
 
                                         return Some((Received::Contacts, state));
